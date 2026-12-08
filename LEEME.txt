@@ -1,0 +1,28 @@
+AutoTest DPRH (PHP 8 + MySQL/MariaDB)
+
+INSTALACIÓN (XAMPP, cPanel o cualquier hosting con PHP 8.0+)
+1. Copia la carpeta al servidor (por ejemplo htdocs/autotest-dprh).
+2. Edita config.php: usuario y clave de MySQL, vigencia por defecto.
+3. Abre en el navegador /autotest-dprh/install.php y define la contraseña del administrador DPRH (mínimo 10 caracteres).
+4. BORRA install.php y entra con el usuario DPRH.
+
+USO
+- Panel DPRH: crea usuarios temporales (usuario y clave autogenerados, con vigencia en horas) y ve las respuestas.
+- Evaluado: entra con su usuario temporal, contesta de a 10 reactivos por página y termina cada prueba.
+- La calificación la hace el psicólogo: el sistema solo muestra las respuestas.
+
+INCLUYE
+- Motor universal (tablas pruebas, reactivos, opciones, baterias) con 5 tipos de reactivo:
+  opcion_unica, texto, escala, ordenamiento, mas_menos.
+- Pruebas de ejemplo ya cargadas: Allport y Cuestionario Final.
+
+IMPORTAR PRUEBAS
+- Panel DPRH > Pruebas y baterías: sube tus archivos .sql (o cópialos a datos/sql/) y pulsa "Importar pruebas".
+- Ya se importan: Killman, Kostick (con sus factores), Moss, IPV, Cleaver y Gordon (más/menos). Si hay varias versiones de IPV, usa la más completa.
+- En la misma pantalla creas baterías eligiendo pruebas.
+
+ACTUALIZAR UNA INSTALACIÓN EXISTENTE
+- Sobrescribe los archivos (conserva tu config.php). La columna nueva de la base de datos se agrega sola al importar.
+
+PENDIENTE
+- Importadores para: Allport/Luscher (MySQL), Proceso Pensante, Barsit, Wonderlic, Terman, Razonamiento, Ajustes, 16FP y Edwards.

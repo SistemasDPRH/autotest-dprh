@@ -1,0 +1,5 @@
+# Impide abrir archivos internos desde el navegador (Apache)
+<FilesMatch "^(config|inc|seed|importador)\.php$|\.sql$">
+    Require all denied
+</FilesMatch>
+Options -Indexes
