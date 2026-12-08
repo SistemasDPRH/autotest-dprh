@@ -97,6 +97,15 @@ function respuesta_texto(array $r, ?string $valor, array $opts): string {
             $out = [];
             foreach ($d as $k => $pos) $out[] = $pos . '. ' . ($mapa[$k] ?? $k);
             return implode(' | ', $out);
+        case 'campos':
+            return implode(' | ', array_map(fn($x) => $x === '' ? '—' : $x, json_decode($valor, true) ?: []));
+        case 'seleccion_multiple':
+            return implode(' | ', array_map(fn($k) => $mapa[$k] ?? $k, json_decode($valor, true) ?: []));
+        case 'escala_grupo':
+            $d = json_decode($valor, true) ?: [];
+            $out = [];
+            foreach ($opts as $o) $out[] = $o['texto'] . ': ' . ($d[$o['clave']] ?? '—');
+            return implode(' | ', $out);
         case 'mas_menos':
             $d = json_decode($valor, true) ?: [];
             return 'Más: ' . ($mapa[$d['mas'] ?? ''] ?? '—') . ' | Menos: ' . ($mapa[$d['menos'] ?? ''] ?? '—');

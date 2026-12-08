@@ -47,6 +47,25 @@ function tiene_tabla(string $sql, string $tabla): bool {
 function mapa_reactivos(string $clave, string $sql, string $tabla): array {
     $filas = sql_filas($sql, $tabla);
 
+    // Proceso Pensante: cada línea de palabras es un reactivo con escala 1-5 por palabra
+    if ($clave === 'proceso_pensante') {
+        usort($filas, fn($a, $b) => $a['numero_reactivo'] <=> $b['numero_reactivo']);
+        $grupos = [];
+        foreach ($filas as $f) $grupos[$f['seccion'] . '|' . $f['fila']][] = $f;
+        $rs = []; $n = 0;
+        foreach ($grupos as $g) {
+            usort($g, fn($a, $b) => $a['columna'] <=> $b['columna']);
+            $regla = (string)($g[0]['regla_seccion'] ?? '');
+            $tipoRegla = preg_match('/un 1 y un 5/i', $regla) ? 'uno_y_cinco' : (preg_match('/solo 5 o solo 1/i', $regla) ? 'no_uniforme' : null);
+            $rs[] = ['numero' => ++$n, 'tipo' => 'escala_grupo',
+                     'enunciado' => $g[0]['subseccion'] ?: $g[0]['seccion'],
+                     'config' => ['min' => 1, 'max' => 5, 'regla' => $tipoRegla, 'regla_texto' => $regla,
+                                  'seccion' => $g[0]['seccion'], 'seccion_titulo' => $g[0]['seccion']],
+                     'opciones' => array_map(fn($f) => [(string)$f['columna'], $f['enunciado'], null], $g)];
+        }
+        return $rs;
+    }
+
     // Pruebas donde cada fila de $tabla es una opción y se agrupan por reactivo
     if ($clave === 'cleaver' || $clave === 'gordon') {
         $col = $clave === 'cleaver' ? 'numero_serie' : 'numero_tetrada';
@@ -108,11 +127,126 @@ function avisos_datos(string $clave, array $reactivos): array {
 }
 
 const TABLAS_IMPORTABLES = ['killman' => 'killman_reactivos', 'kostick' => 'kostick_reactivos', 'moss' => 'moss_reactivos', 'ipv' => 'ipv_reactivos',
-                           'cleaver' => 'cleaver_palabras', 'gordon' => 'gordon_descripciones'];
+                           'cleaver' => 'cleaver_palabras', 'gordon' => 'gordon_descripciones',
+                           'proceso_pensante' => 'proceso_pensante_reactivos'];
 
 function asegurar_esquema(PDO $db): void {
     $q = $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'opciones' AND COLUMN_NAME = 'factor'");
     if (!(int)$q->fetchColumn()) $db->exec('ALTER TABLE opciones ADD COLUMN factor VARCHAR(10) NULL');
+    foreach (['duracion_segundos INT NULL', 'permite_incompleto TINYINT(1) NOT NULL DEFAULT 0'] as $def) {
+        $col = strtok($def, ' ');
+        $q = $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pruebas' AND COLUMN_NAME = '$col'");
+        if (!(int)$q->fetchColumn()) $db->exec("ALTER TABLE pruebas ADD COLUMN $def");
+    }
+    $db->exec('CREATE TABLE IF NOT EXISTS pruebas_iniciadas (
+        asignacion_id INT NOT NULL, prueba_id INT NOT NULL, iniciada_ts INT NOT NULL,
+        PRIMARY KEY (asignacion_id, prueba_id),
+        FOREIGN KEY (asignacion_id) REFERENCES asignaciones(id) ON DELETE CASCADE,
+        FOREIGN KEY (prueba_id) REFERENCES pruebas(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+    $t = $db->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'reactivos' AND COLUMN_NAME = 'tipo'")->fetchColumn();
+    if ($t && strpos($t, 'seleccion_multiple') === false) $db->exec("ALTER TABLE reactivos MODIFY tipo ENUM('opcion_unica','texto','escala','ordenamiento','mas_menos','escala_grupo','campos','seleccion_multiple') NOT NULL");
+}
+
+function slug_texto(string $t): string {
+    $t = strtr(strtolower($t), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ñ' => 'n', 'ü' => 'u']);
+    return trim(preg_replace('/[^a-z0-9]+/', '_', $t), '_');
+}
+
+function opciones_de(array $ops): array {
+    usort($ops, fn($a, $b) => $a['orden'] <=> $b['orden']);
+    return array_map(fn($o) => [(string)($o['clave'] ?? $o['orden']), (string)$o['texto'], null], $ops);
+}
+
+// Pruebas con esquema genérico: pruebas / secciones / reactivos / opciones_reactivo, o con series (Terman).
+function candidatos_genericos(string $sql, string $archivo): array {
+    $pr = sql_filas($sql, 'pruebas')[0] ?? null;
+    if (!$pr || !tiene_tabla($sql, 'reactivos') || !tiene_tabla($sql, 'opciones_reactivo')) return [];
+    $base = trim(preg_replace('/^prueba de /', '', (string)$pr['nombre']));
+    $slug = slug_texto($base);
+    $nombre = 'Prueba de ' . ucwords($base);
+    $categoria = (string)($pr['etiqueta'] ?? '');
+    $opsPor = [];
+    foreach (sql_filas($sql, 'opciones_reactivo') as $o) $opsPor[$o['reactivo_id']][] = $o;
+    $reac = sql_filas($sql, 'reactivos');
+    $out = [];
+
+    // --- Terman: cada serie se aplica como una prueba con su propio tiempo ---
+    if (tiene_tabla($sql, 'series')) {
+        $series = sql_filas($sql, 'series');
+        usort($series, fn($a, $b) => $a['orden'] <=> $b['orden']);
+        foreach ($series as $i => $se) {
+            $rs = []; $avisos = []; $nosop = [];
+            $mias = array_filter($reac, fn($r) => $r['serie_id'] == $se['id']);
+            usort($mias, fn($a, $b) => $a['numero_reactivo'] <=> $b['numero_reactivo']);
+            foreach ($mias as $r) {
+                $ops = opciones_de($opsPor[$r['id']] ?? []);
+                $cfg = null;
+                if ($se['tipo_reactivo'] === 'seleccion_multiple_2') { $tipo = 'seleccion_multiple'; $cfg = ['n' => 2]; }
+                elseif ($ops) $tipo = 'opcion_unica';
+                elseif ($se['tipo_reactivo'] === 'serie_numerica') { $tipo = 'campos'; $cfg = ['n' => 2, 'unidad' => $r['unidad_respuesta']]; }
+                elseif ($se['tipo_reactivo'] === 'texto_corto') { $tipo = 'campos'; $cfg = ['n' => 1, 'unidad' => $r['unidad_respuesta']]; }
+                else { $nosop[$se['tipo_reactivo']] = true; continue; }
+                $rs[] = ['numero' => (int)$r['numero_reactivo'], 'tipo' => $tipo, 'enunciado' => (string)$r['enunciado'], 'config' => $cfg, 'opciones' => $ops];
+            }
+            if ($nosop) $avisos[] = "Serie {$se['numero_romano']}: tipo no soportado (" . implode(', ', array_keys($nosop)) . ').';
+            $instr = ($i === 0 && !empty($pr['instrucciones_generales']) ? $pr['instrucciones_generales'] . "\n\n" : '')
+                   . $se['instrucciones'] . (!empty($se['ejemplos']) ? "\n\nEjemplo: " . $se['ejemplos'] : '');
+            $out[$slug . '_serie_' . strtolower($se['numero_romano'])] = [
+                'archivo' => $archivo, 'reactivos' => $rs, 'nombre' => "$nombre · Serie {$se['numero_romano']}",
+                'categoria' => $categoria, 'instrucciones' => $instr, 'avisos' => $avisos,
+                'duracion' => $se['tiempo_limite_segundos'] ? (int)$se['tiempo_limite_segundos'] : null,
+            ];
+        }
+        return $out;
+    }
+
+    // --- Esquema con secciones (Wonderlic, Razonamiento, ...) ---
+    usort($reac, fn($a, $b) => [$a['seccion_id'], $a['numero_reactivo'] ?? 0] <=> [$b['seccion_id'], $b['numero_reactivo'] ?? 0]);
+    $ejemplos = []; $rs = []; $practica = 0; $visuales = []; $nosop = []; $secPractica = [];
+    foreach ($reac as $r) {
+        $tipoO = (string)$r['tipo_reactivo'];
+        $ops = opciones_de($opsPor[$r['id']] ?? []);
+        $enun = trim((string)($r['enunciado'] ?? ''));
+        if (!empty($r['contenido_adicional']) && strpos($tipoO, 'visual_') !== 0) $enun .= "\n" . $r['contenido_adicional'];
+        if ($r['numero_reactivo'] === null) {              // muestra o práctica
+            if (!empty($r['respuesta_muestra'])) {
+                $t = 'Ejemplo: ' . preg_replace('/^\d+\.\s*/', '', $enun);
+                if ($ops) $t .= ' (' . implode(' | ', array_column($ops, 1)) . ')';
+                $t .= ' → Respuesta: ' . $r['respuesta_muestra'];
+                if (!empty($r['explicacion'])) $t .= '. ' . $r['explicacion'];
+                $ejemplos[] = $t;
+            } else { $practica++; $secPractica[$r['seccion_id']] = true; }
+            continue;
+        }
+        $n = (int)$r['numero_reactivo']; $cfg = null;
+        if (strpos($tipoO, 'visual_') === 0) { $visuales[] = $n; continue; }
+        if (preg_match('/^ordenamiento_1_(\d+)$/', $tipoO, $m) && $ops) { $tipo = 'ordenamiento'; $cfg = ['min' => 1, 'max' => (int)$m[1]]; }
+        elseif ($ops && preg_match('/^(opcion_multiple_\d+|serie_numerica|serie_letras|grupo_no_viene_bien)$/', $tipoO)) $tipo = 'opcion_unica';
+        elseif (preg_match('/^respuesta_abierta_(\d+)$/', $tipoO, $m)) { $tipo = 'campos'; $cfg = ['n' => (int)$m[1]]; }
+        elseif ($tipoO === 'fraccion_1' || ($tipoO === 'serie_numerica' && !$ops)) { $tipo = 'campos'; $cfg = ['n' => 1]; }
+        else { $nosop[$tipoO] = ($nosop[$tipoO] ?? 0) + 1; continue; }
+        $rs[] = ['numero' => $n, 'tipo' => $tipo, 'enunciado' => preg_replace('/^\d+\.\s*/', '', $enun), 'config' => $cfg, 'opciones' => $ops];
+    }
+    // Si la numeración no es única, se renumera en orden
+    if (count(array_unique(array_column($rs, 'numero'))) !== count($rs)) foreach ($rs as $i => $_) $rs[$i]['numero'] = $i + 1;
+
+    $instr = [];
+    foreach (['descripcion', 'descripcion_general'] as $k) if (!empty($pr[$k])) $instr[] = $pr[$k];
+    foreach (sql_filas($sql, 'secciones') as $se) {
+        $t = $se['instrucciones'] ?? ($se['descripcion_seccion'] ?? null);
+        if ($t && !isset($secPractica[$se['id']])) $instr[] = $t;
+    }
+    $avisos = [];
+    if ($visuales) $avisos[] = "$nombre: se omitieron " . count($visuales) . ' reactivos con figura (números ' . implode(', ', $visuales) . '): el SQL solo trae su descripción, no la imagen.';
+    if ($practica) $avisos[] = "$nombre: se omitieron $practica reactivos de práctica sin calificación.";
+    foreach ($nosop as $t => $c) $avisos[] = "$nombre: $c reactivos de tipo «$t» todavía no se pueden importar.";
+    $dur = (int)($pr['duracion_segundos'] ?? 0);
+    $out[$slug] = [
+        'archivo' => $archivo, 'reactivos' => $rs, 'nombre' => $nombre, 'categoria' => $categoria,
+        'instrucciones' => implode("\n\n", $instr) . ($ejemplos ? "\n\n" . implode("\n", $ejemplos) : ''),
+        'avisos' => $avisos, 'duracion' => $dur ?: null,
+    ];
+    return $out;
 }
 
 // Importa todos los .sql de $dir. Devuelve líneas de resultado: [tipo, texto].
@@ -142,6 +276,13 @@ function importar_directorio(PDO $db, string $dir): array {
                 ];
             }
         }
+        if (!$reconocido) {
+            $gen = candidatos_genericos($sql, $nombre);
+            foreach ($gen as $clave => $c) {
+                $reconocido = true;
+                if (!isset($cand[$clave]) || count($c['reactivos']) > count($cand[$clave]['reactivos'])) $cand[$clave] = $c;
+            }
+        }
         if (!$reconocido) $log[] = ['aviso', "$nombre: todavía no hay importador para este formato."];
     }
 
@@ -152,13 +293,13 @@ function importar_directorio(PDO $db, string $dir): array {
         if (!$c['reactivos']) { $log[] = ['error', "{$c['nombre']}: no se encontraron reactivos en {$c['archivo']}."]; continue; }
         try {
             $db->beginTransaction();
-            $db->prepare('INSERT INTO pruebas (clave,nombre,categoria,instrucciones,por_pagina) VALUES (?,?,?,?,10)')
-               ->execute([$clave, $c['nombre'], $c['categoria'], $c['instrucciones']]);
+            $db->prepare('INSERT INTO pruebas (clave,nombre,categoria,instrucciones,por_pagina,duracion_segundos,permite_incompleto) VALUES (?,?,?,?,10,?,?)')
+               ->execute([$clave, $c['nombre'], $c['categoria'], $c['instrucciones'], $c['duracion'] ?? null, empty($c['duracion']) ? 0 : 1]);
             $pid = (int)$db->lastInsertId();
-            $insR = $db->prepare('INSERT INTO reactivos (prueba_id,numero,tipo,enunciado) VALUES (?,?,?,?)');
+            $insR = $db->prepare('INSERT INTO reactivos (prueba_id,numero,tipo,enunciado,config_json) VALUES (?,?,?,?,?)');
             $insO = $db->prepare('INSERT INTO opciones (reactivo_id,clave,texto,orden,factor) VALUES (?,?,?,?,?)');
             foreach ($c['reactivos'] as $r) {
-                $insR->execute([$pid, $r['numero'], $r['tipo'], $r['enunciado']]);
+                $insR->execute([$pid, $r['numero'], $r['tipo'], $r['enunciado'], isset($r['config']) ? json_encode($r['config'], JSON_UNESCAPED_UNICODE) : null]);
                 $rid = (int)$db->lastInsertId();
                 foreach ($r['opciones'] as $i => $o) $insO->execute([$rid, $o[0], $o[1], $i + 1, $o[2]]);
             }

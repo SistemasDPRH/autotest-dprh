@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $ok = flash('ok'); $error = flash('error'); $log = flash('log') ?: [];
-$pruebas = $db->query('SELECT p.id, p.nombre, p.categoria, (SELECT COUNT(*) FROM reactivos r WHERE r.prueba_id = p.id) n FROM pruebas p ORDER BY p.nombre')->fetchAll();
+$pruebas = $db->query('SELECT p.id, p.nombre, p.categoria, (SELECT COUNT(*) FROM reactivos r WHERE r.prueba_id = p.id) n FROM pruebas p ORDER BY p.id')->fetchAll();
 $baterias = $db->query('SELECT b.id, b.nombre, GROUP_CONCAT(p.nombre ORDER BY bp.orden SEPARATOR ", ") pruebas
                         FROM baterias b LEFT JOIN bateria_pruebas bp ON bp.bateria_id = b.id LEFT JOIN pruebas p ON p.id = bp.prueba_id
                         GROUP BY b.id ORDER BY b.nombre')->fetchAll();
@@ -55,7 +55,7 @@ page_head('Pruebas y baterías', ['index.php' => 'Evaluados', 'pruebas.php' => '
 <div class="panel">
   <h2 style="margin-top:0">Importar pruebas desde SQL</h2>
   <p>Archivos en espera: <?= $pendientes ? e(implode(', ', $pendientes)) : 'ninguno' ?>.
-     Por ahora se importan Killman, Kostick, Moss, IPV, Cleaver y Gordon; las pruebas que ya existen se omiten.</p>
+     Por ahora se importan Killman, Kostick, Moss, IPV, Cleaver, Gordon, Proceso Pensante, Wonderlic, Razonamiento y Terman Merrill; las pruebas que ya existen se omiten.</p>
   <form method="post" enctype="multipart/form-data" class="fila">
     <?= csrf_field() ?><input type="hidden" name="accion" value="subir">
     <div><label for="f">Subir archivos .sql</label><input id="f" type="file" name="sql[]" accept=".sql" multiple></div>

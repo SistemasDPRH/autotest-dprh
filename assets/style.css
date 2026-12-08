@@ -59,3 +59,14 @@ th{background:var(--beige);color:var(--azul-prof)}
 .login .panel{border-top:6px solid var(--azul)}
 @media (prefers-reduced-motion:no-preference){.btn{transition:background .15s}}
 @media (max-width:560px){.ord{grid-template-columns:1fr 90px}.top{padding-bottom:26px}}
+
+.eg{display:grid;grid-template-columns:minmax(120px,1fr) auto;gap:8px 16px;align-items:center}
+.eg-t{font-weight:600}
+.eg .escala label{padding:4px 10px}
+@media (max-width:560px){.eg{grid-template-columns:1fr}.eg-t{margin-top:8px}}
+
+.reloj{position:sticky;top:0;z-index:5;background:var(--beige);border:1px solid var(--beige-osc);border-radius:8px;padding:8px 14px;font-weight:700;color:var(--azul-prof);text-align:center;margin-bottom:12px}
+.reloj.urge{background:#fbeaea;color:var(--error);border-color:var(--error)}
+.campos{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.campos input{width:130px}
+.unidad,.ayuda{color:var(--azul-prof);font-weight:600;margin:0 0 6px}

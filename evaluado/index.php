@@ -10,7 +10,7 @@ $a = $st->fetch();
 $pruebas = [];
 if ($a) {
     $q = $db->prepare('
-      SELECT p.id, p.nombre,
+      SELECT p.id, p.nombre, p.duracion_segundos,
         (SELECT COUNT(*) FROM reactivos r WHERE r.prueba_id = p.id) total,
         (SELECT COUNT(*) FROM respuestas x JOIN reactivos r ON r.id = x.reactivo_id WHERE r.prueba_id = p.id AND x.asignacion_id = :a) resp,
         (SELECT COUNT(*) FROM pruebas_terminadas t WHERE t.prueba_id = p.id AND t.asignacion_id = :a2) fin
@@ -21,8 +21,10 @@ if ($a) {
 }
 $todas = $pruebas && !array_filter($pruebas, fn($p) => !$p['fin']);
 
+$aviso = flash('aviso');
 page_head('Mis pruebas');
 ?>
+<?php if ($aviso): ?><div class="msg error" role="alert"><?= e($aviso) ?></div><?php endif; ?>
 <h1>Hola<?= $u['nombre'] ? ', ' . e($u['nombre']) : '' ?></h1>
 <?php if ($todas): ?>
   <div class="msg ok">Terminaste todas tus pruebas. Gracias por tu participación; DPRH se pondrá en contacto contigo.</div>
@@ -34,7 +36,7 @@ page_head('Mis pruebas');
   <div class="panel">
     <div class="fila" style="align-items:center">
       <div>
-        <strong><?= e($p['nombre']) ?></strong>
+        <strong><?= e($p['nombre']) ?></strong><?= $p['duracion_segundos'] ? ' <small>(' . ($p['duracion_segundos'] >= 60 ? round($p['duracion_segundos'] / 60, 1) . ' min' : $p['duracion_segundos'] . ' s') . ')</small>' : '' ?>
         <?php if ($p['fin']): ?><span class="etq ok">Terminada</span>
         <?php elseif ($p['resp'] > 0): ?><span class="etq">En curso</span>
         <?php else: ?><span class="etq">Pendiente</span><?php endif; ?>
