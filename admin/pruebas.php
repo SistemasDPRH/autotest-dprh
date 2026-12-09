@@ -55,7 +55,7 @@ page_head('Pruebas y baterías', ['index.php' => 'Evaluados', 'pruebas.php' => '
 <div class="panel">
   <h2 style="margin-top:0">Importar pruebas desde SQL</h2>
   <p>Archivos en espera: <?= $pendientes ? e(implode(', ', $pendientes)) : 'ninguno' ?>.
-     Por ahora se importan Killman, Kostick, Moss, IPV, Cleaver, Gordon, Proceso Pensante, Wonderlic, Razonamiento y Terman Merrill; las pruebas que ya existen se omiten.</p>
+     Por ahora se importan Killman, Kostick, Moss, IPV, Cleaver, Gordon, Proceso Pensante, Wonderlic, Razonamiento, Terman Merrill, 16FP, Ajustes, Edwards y Luscher; las pruebas que ya existen se omiten.</p>
   <form method="post" enctype="multipart/form-data" class="fila">
     <?= csrf_field() ?><input type="hidden" name="accion" value="subir">
     <div><label for="f">Subir archivos .sql</label><input id="f" type="file" name="sql[]" accept=".sql" multiple></div>

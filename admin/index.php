@@ -108,6 +108,7 @@ page_head('Panel de DPRH', ['index.php' => 'Evaluados', 'pruebas.php' => 'Prueba
       <td><?= e(date('d/m/Y H:i', strtotime($f['expira_en']))) ?></td>
       <td>
         <a class="btn sec" href="resultado.php?a=<?= (int)$f['id'] ?>">Ver respuestas</a>
+        <a class="btn sec" href="reporte.php?a=<?= (int)$f['id'] ?>">PDF</a>
         <?php if ($f['activo'] && !$completa): ?>
         <form method="post" style="display:inline" onsubmit="return confirm('¿Revocar este acceso?')">
           <?= csrf_field() ?><input type="hidden" name="accion" value="revocar"><input type="hidden" name="uid" value="<?= (int)$f['uid'] ?>">

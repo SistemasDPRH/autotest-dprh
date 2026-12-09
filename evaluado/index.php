@@ -29,7 +29,7 @@ page_head('Mis pruebas');
 <?php if ($todas): ?>
   <div class="msg ok">Terminaste todas tus pruebas. Gracias por tu participación; DPRH se pondrá en contacto contigo.</div>
 <?php else: ?>
-  <p>Estas son tus pruebas. Puedes salir y continuar después, mientras tu acceso siga vigente. Tus respuestas se guardan cada vez que cambias de página.</p>
+  <p>Estas son tus pruebas. Puedes salir y continuar después, mientras tu acceso siga vigente. Tus respuestas se guardan solas mientras contestas.</p>
 <?php endif; ?>
 
 <?php foreach ($pruebas as $p): $pct = $p['total'] ? round(100 * $p['resp'] / $p['total']) : 0; ?>

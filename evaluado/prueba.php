@@ -1,5 +1,9 @@
 <?php
 require __DIR__ . '/../inc.php';
+$esAuto = $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'autoguardar';
+if ($esAuto && (!current_user() || current_user()['rol'] !== 'evaluado')) {
+    http_response_code(401); header('Content-Type: application/json'); echo '{"ok":false,"sesion":true}'; exit;
+}
 $u = require_role('evaluado');
 $db = db();
 
@@ -132,21 +136,38 @@ $pp = max(1, (int)$prueba['por_pagina']);
 $paginas = max(1, (int)ceil(count($reactivos) / $pp));
 $pg = max(1, min($paginas, (int)($_GET['pg'] ?? $_POST['pg'] ?? 1)));
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    csrf_check();
-    $resta = $ini ? $ini + $dur - time() : null;
-    if ($ini && $resta < -5) { $cerrar(); flash('aviso', 'Se agotó el tiempo de «' . $prueba['nombre'] . '». Lo que alcanzaste a guardar quedó registrado.'); go('evaluado/index.php'); }
+// Guarda las respuestas de la página $pg. Devuelve los errores de validación (esos reactivos no se guardan).
+function guardar_pagina(PDO $db, int $asig, array $reactivos, array $opts, int $pg, int $pp): array {
     $errores = [];
     foreach (array_slice($reactivos, ($pg - 1) * $pp, $pp) as $r) {
         [$valor, $err] = normalizar($r, $opts[$r['id']] ?? [], $_POST['r'][$r['id']] ?? null);
         if ($err) { $errores[] = $err; continue; }
         if ($valor === null) {
-            $db->prepare('DELETE FROM respuestas WHERE asignacion_id = ? AND reactivo_id = ?')->execute([$a['id'], $r['id']]);
+            $db->prepare('DELETE FROM respuestas WHERE asignacion_id = ? AND reactivo_id = ?')->execute([$asig, $r['id']]);
         } else {
             $db->prepare('INSERT INTO respuestas (asignacion_id, reactivo_id, valor) VALUES (?,?,?) ON DUPLICATE KEY UPDATE valor = VALUES(valor)')
-               ->execute([$a['id'], $r['id'], $valor]);
+               ->execute([$asig, $r['id'], $valor]);
         }
     }
+    return $errores;
+}
+
+// Autoguardado silencioso (lo llama el navegador mientras el evaluado contesta)
+if ($esAuto) {
+    header('Content-Type: application/json; charset=utf-8');
+    if (!hash_equals($_SESSION['csrf'] ?? '', $_POST['csrf'] ?? '')) { http_response_code(400); echo '{"ok":false,"csrf":true}'; exit; }
+    if ($ini && $ini + $dur - time() < -5) { echo '{"ok":false,"vencido":true}'; exit; }
+    $errores = guardar_pagina($db, (int)$a['id'], $reactivos, $opts, $pg, $pp);
+    echo json_encode(['ok' => !$errores, 'errores' => $errores, 'hora' => date('H:i:s'),
+                      'contestados' => count(cargar_respuestas($db, (int)$a['id'], $pid)), 'total' => count($reactivos)], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    $resta = $ini ? $ini + $dur - time() : null;
+    if ($ini && $resta < -5) { $cerrar(); flash('aviso', 'Se agotó el tiempo de «' . $prueba['nombre'] . '». Lo que alcanzaste a guardar quedó registrado.'); go('evaluado/index.php'); }
+    $errores = guardar_pagina($db, (int)$a['id'], $reactivos, $opts, $pg, $pp);
     $accion = $_POST['accion'] ?? 'guardar';
     if ($ini && ($accion === 'tiempo' || $resta <= 0)) { $cerrar(); flash('aviso', 'Se agotó el tiempo de «' . $prueba['nombre'] . '». Tus respuestas quedaron guardadas.'); go('evaluado/index.php'); }
     $destino = $pg;
@@ -216,13 +237,13 @@ page_head($prueba['nombre'], ['index.php' => 'Mis pruebas']);
 ?>
 <?php if ($ini): ?><div class="reloj" id="reloj" role="timer">Tiempo restante</div><?php endif; ?>
 <h1><?= e($prueba['nombre']) ?></h1>
-<p>Página <?= $pg ?> de <?= $paginas ?> · <?= count($res) ?> de <?= count($reactivos) ?> reactivos contestados</p>
-<div class="barra" aria-hidden="true"><i style="width:<?= $pct ?>%"></i></div>
+<p>Página <?= $pg ?> de <?= $paginas ?> · <span id="cont"><?= count($res) ?></span> de <?= count($reactivos) ?> reactivos contestados</p>
+<div class="barra" aria-hidden="true"><i id="prog" style="width:<?= $pct ?>%"></i></div>
 
 <?php if ($error): ?><div class="msg error" role="alert"><?= e($error) ?></div><?php endif; ?>
 <?php if ($pg === 1 && $prueba['instrucciones']): ?><div class="panel beige"><strong>Instrucciones.</strong> <?= nl2br(e($prueba['instrucciones'])) ?></div><?php endif; ?>
 
-<form method="post">
+<form method="post" data-auto>
   <?= csrf_field() ?>
   <input type="hidden" name="p" value="<?= $pid ?>"><input type="hidden" name="pg" value="<?= $pg ?>">
 
@@ -237,6 +258,7 @@ page_head($prueba['nombre'], ['index.php' => 'Mis pruebas']);
   <?php endif; ?>
   <fieldset class="reactivo <?= in_array($id, $faltan, true) ? 'falta' : '' ?>" style="border-width:1px">
     <legend class="enun"><?= (int)$r['numero'] ?>. <?= e($r['enunciado']) ?></legend>
+    <?php if (!empty($cfg['ayuda'])): ?><p class="ayuda-larga"><?= nl2br(e($cfg['ayuda'])) ?></p><?php endif; ?>
 
     <?php if ($r['tipo'] === 'opcion_unica'): foreach ($ops as $o): ?>
       <label class="opt"><input type="radio" name="r[<?= $id ?>]" value="<?= e($o['clave']) ?>" <?= $val === $o['clave'] ? 'checked' : '' ?>>
@@ -253,7 +275,11 @@ page_head($prueba['nombre'], ['index.php' => 'Mis pruebas']);
     <?php elseif ($r['tipo'] === 'ordenamiento'): ?>
       <div class="ord">
       <?php foreach ($ops as $o): ?>
-        <label for="o<?= $id . '_' . e($o['clave']) ?>"><?= e($o['texto']) ?></label>
+        <?php if (!empty($cfg['colores']) && preg_match('/^#[0-9A-Fa-f]{6}$/', (string)$o['factor'])): ?>
+          <label for="o<?= $id . '_' . e($o['clave']) ?>"><span class="muestra" style="background:<?= e($o['factor']) ?>"></span><span class="solo-lector"><?= e($o['texto']) ?></span></label>
+        <?php else: ?>
+          <label for="o<?= $id . '_' . e($o['clave']) ?>"><?= e($o['texto']) ?></label>
+        <?php endif; ?>
         <select id="o<?= $id . '_' . e($o['clave']) ?>" name="r[<?= $id ?>][<?= e($o['clave']) ?>]">
           <option value="">—</option>
           <?php for ($n = 1; $n <= count($ops); $n++): ?>
@@ -322,4 +348,42 @@ page_head($prueba['nombre'], ['index.php' => 'Mis pruebas']);
 })();
 </script>
 <?php endif; ?>
+<div class="autoguardado" id="estado" role="status" aria-live="polite">Tus respuestas se guardan solas.</div>
+<script>
+(function () {
+  var f = document.querySelector('form[data-auto]'), est = document.getElementById('estado'),
+      cont = document.getElementById('cont'), bar = document.getElementById('prog'),
+      url = location.pathname + '?p=<?= $pid ?>', timer = null, enVuelo = false, sucio = false;
+  function msg(t, c) { est.textContent = t; est.className = 'autoguardado' + (c ? ' ' + c : ''); }
+  function datos() { var d = new FormData(f); d.set('accion', 'autoguardar'); return d; }
+  function guardar() {
+    if (enVuelo) { sucio = true; return; }
+    enVuelo = true; sucio = false; msg('Guardando…');
+    fetch(url, { method: 'POST', body: datos(), credentials: 'same-origin', headers: { 'X-Requested-With': 'autoguardado' } })
+      .then(function (r) { if (r.redirected || r.status === 401) throw { sesion: true }; return r.json(); })
+      .then(function (j) {
+        enVuelo = false;
+        if (j.vencido) { msg('Se agotó el tiempo. Recarga la página.', 'mal'); return; }
+        if (j.errores && j.errores.length) msg('Sin guardar: ' + j.errores.join(' '), 'mal');
+        else msg('Guardado a las ' + j.hora, 'ok');
+        if (cont && j.total) { cont.textContent = j.contestados; if (bar) bar.style.width = Math.round(100 * j.contestados / j.total) + '%'; }
+        if (sucio) guardar();
+      })
+      .catch(function (e) {
+        enVuelo = false; sucio = true;
+        if (e && e.sesion) { msg('Tu sesión terminó. Recarga la página para volver a entrar.', 'mal'); return; }
+        msg('Sin conexión: se guardará en cuanto vuelva.', 'mal');
+        clearTimeout(timer); timer = setTimeout(guardar, 5000);
+      });
+  }
+  function programa(ms) { clearTimeout(timer); msg('Cambios sin guardar…'); timer = setTimeout(guardar, ms); }
+  function escribiendo(e) { var t = e.target; return t.tagName === 'TEXTAREA' || t.type === 'text'; }
+  f.addEventListener('input', function (e) { programa(escribiendo(e) ? 1200 : 300); });
+  f.addEventListener('change', function (e) { programa(300); });
+  f.addEventListener('submit', function () { clearTimeout(timer); });
+  window.addEventListener('pagehide', function () {
+    if ((timer || sucio) && navigator.sendBeacon) navigator.sendBeacon(url, datos());
+  });
+})();
+</script>
 <?php page_foot();

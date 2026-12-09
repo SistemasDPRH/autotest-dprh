@@ -8,8 +8,10 @@ INSTALACIÓN (XAMPP, cPanel o cualquier hosting con PHP 8.0+)
 
 USO
 - Panel DPRH: crea usuarios temporales (usuario y clave autogenerados, con vigencia en horas) y ve las respuestas.
-- Evaluado: entra con su usuario temporal, contesta de a 10 reactivos por página y termina cada prueba.
+- Evaluado: entra con su usuario temporal, contesta de a 10 reactivos por página y termina cada prueba. Sus respuestas se autoguardan al escribir o elegir; si pierde la conexión, el sistema reintenta solo.
 - La calificación la hace el psicólogo: el sistema solo muestra las respuestas.
+- Reporte en PDF: en el panel DPRH, botón "PDF" (lista de evaluados) o "Descargar reporte en PDF" (vista de respuestas). Incluye todas las pruebas de la batería, el factor de la opción elegida cuando la prueba lo define y el tiempo usado en pruebas cronometradas.
+- El PDF usa la biblioteca FPDF 1.9 (lib/fpdf, licencia incluida). No requiere instalar nada en el servidor.
 
 INCLUYE
 - Motor universal (tablas pruebas, reactivos, opciones, baterias) con 5 tipos de reactivo:
@@ -18,14 +20,14 @@ INCLUYE
 
 IMPORTAR PRUEBAS
 - Panel DPRH > Pruebas y baterías: sube tus archivos .sql (o cópialos a datos/sql/) y pulsa "Importar pruebas".
-- Ya se importan: Killman, Kostick (con sus factores), Moss, IPV, Cleaver y Gordon (más/menos) y Proceso Pensante (escala 1-5 con reglas por sección), Wonderlic, Razonamiento y Terman Merril (con cronómetro). Si hay varias versiones de IPV, usa la más completa.
+- Ya se importan: Killman, Kostick (con sus factores), Moss, IPV, Cleaver y Gordon (más/menos) y Proceso Pensante (escala 1-5 con reglas por sección), Wonderlic, Razonamiento y Terman Merril (con cronómetro), 16FP, Ajustes, Edwards y Luscher (muestras de color). Si hay varias versiones de IPV, usa la más completa.
 - En la misma pantalla creas baterías eligiendo pruebas.
 
 ACTUALIZAR UNA INSTALACIÓN EXISTENTE
 - Sobrescribe los archivos (conserva tu config.php). La columna nueva de la base de datos se agrega sola al importar.
 
 PENDIENTE
-- Importadores para: Luscher, Barsit, Ajustes, 16FP y Edwards.
+- Barsit: su SQL solo trae descripciones de los reactivos, sin texto ni opciones; hace falta el contenido real.
 - Reactivos con figura (3 de Wonderlic): el SQL no trae las imágenes; se omiten y el importador los avisa.
 
 PRUEBAS CON TIEMPO

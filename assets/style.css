@@ -70,3 +70,11 @@ th{background:var(--beige);color:var(--azul-prof)}
 .campos{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .campos input{width:130px}
 .unidad,.ayuda{color:var(--azul-prof);font-weight:600;margin:0 0 6px}
+
+.muestra{display:block;width:96px;height:48px;border-radius:6px;border:1px solid var(--tinta)}
+.solo-lector{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ayuda-larga{margin:0 0 12px;color:var(--tinta)}
+
+.autoguardado{position:fixed;right:12px;bottom:12px;max-width:min(92vw,380px);background:#fff;border:1px solid var(--beige-osc);border-radius:20px;padding:6px 14px;font-size:.9rem;box-shadow:0 2px 8px rgba(0,0,0,.12);color:var(--azul-prof);z-index:6}
+.autoguardado.ok{color:var(--ok);border-color:var(--ok)}
+.autoguardado.mal{color:var(--error);border-color:var(--error)}

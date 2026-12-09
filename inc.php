@@ -88,9 +88,11 @@ function page_foot(): void {
 function respuesta_texto(array $r, ?string $valor, array $opts): string {
     if ($valor === null || $valor === '') return '—';
     $mapa = [];
-    foreach ($opts as $o) $mapa[$o['clave']] = $o['texto'];
+    $fac = [];
+    foreach ($opts as $o) { $mapa[$o['clave']] = $o['texto']; if (!empty($o['factor'])) $fac[$o['clave']] = $o['factor']; }
+    $f = fn($k) => isset($fac[$k]) ? ' [' . $fac[$k] . ']' : '';
     switch ($r['tipo']) {
-        case 'opcion_unica': return ($valor . ') ') . ($mapa[$valor] ?? '');
+        case 'opcion_unica': return ($valor . ') ') . ($mapa[$valor] ?? '') . $f($valor);
         case 'ordenamiento':
             $d = json_decode($valor, true) ?: [];
             asort($d);
@@ -108,7 +110,7 @@ function respuesta_texto(array $r, ?string $valor, array $opts): string {
             return implode(' | ', $out);
         case 'mas_menos':
             $d = json_decode($valor, true) ?: [];
-            return 'Más: ' . ($mapa[$d['mas'] ?? ''] ?? '—') . ' | Menos: ' . ($mapa[$d['menos'] ?? ''] ?? '—');
+            return 'Más: ' . ($mapa[$d['mas'] ?? ''] ?? '—') . $f($d['mas'] ?? '') . ' | Menos: ' . ($mapa[$d['menos'] ?? ''] ?? '—') . $f($d['menos'] ?? '');
         default: return $valor;
     }
 }

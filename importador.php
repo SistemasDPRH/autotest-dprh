@@ -153,21 +153,23 @@ function slug_texto(string $t): string {
 }
 
 function opciones_de(array $ops): array {
-    usort($ops, fn($a, $b) => $a['orden'] <=> $b['orden']);
-    return array_map(fn($o) => [(string)($o['clave'] ?? $o['orden']), (string)$o['texto'], null], $ops);
+    $ord = fn($o) => $o['orden'] ?? $o['posicion_inicial'] ?? 0;
+    usort($ops, fn($a, $b) => $ord($a) <=> $ord($b));
+    return array_map(fn($o) => [(string)($o['clave'] ?? $ord($o)), (string)($o['texto'] ?? $o['nombre_color'] ?? ''), $o['codigo_hex'] ?? null], $ops);
 }
 
 // Pruebas con esquema genérico: pruebas / secciones / reactivos / opciones_reactivo, o con series (Terman).
 function candidatos_genericos(string $sql, string $archivo): array {
     $pr = sql_filas($sql, 'pruebas')[0] ?? null;
-    if (!$pr || !tiene_tabla($sql, 'reactivos') || !tiene_tabla($sql, 'opciones_reactivo')) return [];
+    if (!$pr || !tiene_tabla($sql, 'reactivos')) return [];
     $base = trim(preg_replace('/^prueba de /', '', (string)$pr['nombre']));
     $slug = slug_texto($base);
-    $nombre = 'Prueba de ' . ucwords($base);
+    $nombre = 'Prueba de ' . (preg_match('/^\d+ [a-z]{1,3}$/', $base) ? strtoupper(str_replace(' ', '', $base)) : ucwords($base));
     $categoria = (string)($pr['etiqueta'] ?? '');
     $opsPor = [];
     foreach (sql_filas($sql, 'opciones_reactivo') as $o) $opsPor[$o['reactivo_id']][] = $o;
     $reac = sql_filas($sql, 'reactivos');
+    $secPor = array_column(sql_filas($sql, 'secciones'), null, 'id');
     $out = [];
 
     // --- Terman: cada serie se aplica como una prueba con su propio tiempo ---
@@ -200,7 +202,11 @@ function candidatos_genericos(string $sql, string $archivo): array {
         return $out;
     }
 
-    // --- Esquema con secciones (Wonderlic, Razonamiento, ...) ---
+    // --- Esquema con secciones (Wonderlic, Razonamiento, 16FP, Edwards...) ---
+    if ($reac && !array_key_exists('enunciado', $reac[0])) {
+        return [$slug => ['archivo' => $archivo, 'reactivos' => [], 'nombre' => $nombre, 'categoria' => $categoria, 'instrucciones' => null,
+            'avisos' => ["$nombre: el SQL solo trae descripciones de los reactivos (por ejemplo «reactivo de antónimos, 5 opciones»), no su texto ni sus opciones. Hace falta el contenido real para poder importarla."]]];
+    }
     usort($reac, fn($a, $b) => [$a['seccion_id'], $a['numero_reactivo'] ?? 0] <=> [$b['seccion_id'], $b['numero_reactivo'] ?? 0]);
     $ejemplos = []; $rs = []; $practica = 0; $visuales = []; $nosop = []; $secPractica = [];
     foreach ($reac as $r) {
@@ -220,8 +226,12 @@ function candidatos_genericos(string $sql, string $archivo): array {
         }
         $n = (int)$r['numero_reactivo']; $cfg = null;
         if (strpos($tipoO, 'visual_') === 0) { $visuales[] = $n; continue; }
-        if (preg_match('/^ordenamiento_1_(\d+)$/', $tipoO, $m) && $ops) { $tipo = 'ordenamiento'; $cfg = ['min' => 1, 'max' => (int)$m[1]]; }
-        elseif ($ops && preg_match('/^(opcion_multiple_\d+|serie_numerica|serie_letras|grupo_no_viene_bien)$/', $tipoO)) $tipo = 'opcion_unica';
+        if (preg_match('/^ordenamiento_colores_1_(\d+)$/', $tipoO, $m) && $ops) {
+            $tipo = 'ordenamiento';
+            $cfg = ['min' => 1, 'max' => (int)$m[1], 'colores' => true, 'ayuda' => $secPor[$r['seccion_id']]['instruccion'] ?? null];
+        }
+        elseif (preg_match('/^ordenamiento_1_(\d+)$/', $tipoO, $m) && $ops) { $tipo = 'ordenamiento'; $cfg = ['min' => 1, 'max' => (int)$m[1]]; }
+        elseif ($ops && preg_match('/^(opcion_multiple_\d+|serie_numerica|serie_letras|grupo_no_viene_bien|eleccion_forzada_ab)$/', $tipoO)) $tipo = 'opcion_unica';
         elseif (preg_match('/^respuesta_abierta_(\d+)$/', $tipoO, $m)) { $tipo = 'campos'; $cfg = ['n' => (int)$m[1]]; }
         elseif ($tipoO === 'fraccion_1' || ($tipoO === 'serie_numerica' && !$ops)) { $tipo = 'campos'; $cfg = ['n' => 1]; }
         else { $nosop[$tipoO] = ($nosop[$tipoO] ?? 0) + 1; continue; }
@@ -230,20 +240,22 @@ function candidatos_genericos(string $sql, string $archivo): array {
     // Si la numeración no es única, se renumera en orden
     if (count(array_unique(array_column($rs, 'numero'))) !== count($rs)) foreach ($rs as $i => $_) $rs[$i]['numero'] = $i + 1;
 
-    $instr = [];
-    foreach (['descripcion', 'descripcion_general'] as $k) if (!empty($pr[$k])) $instr[] = $pr[$k];
+    $dur = (int)($pr['duracion_segundos'] ?? 0);
+    $secTextos = [];
     foreach (sql_filas($sql, 'secciones') as $se) {
-        $t = $se['instrucciones'] ?? ($se['descripcion_seccion'] ?? null);
-        if ($t && !isset($secPractica[$se['id']])) $instr[] = $t;
+        $t = $se['instrucciones'] ?? null;
+        if ($t && !isset($secPractica[$se['id']])) $secTextos[] = $t;
     }
+    $instr = [];
+    if ($dur > 0 || $secTextos) foreach (['descripcion', 'descripcion_general'] as $k) if (!empty($pr[$k])) $instr[] = $pr[$k];
+    $instr = array_merge($instr, $secTextos);
     $avisos = [];
     if ($visuales) $avisos[] = "$nombre: se omitieron " . count($visuales) . ' reactivos con figura (números ' . implode(', ', $visuales) . '): el SQL solo trae su descripción, no la imagen.';
     if ($practica) $avisos[] = "$nombre: se omitieron $practica reactivos de práctica sin calificación.";
-    foreach ($nosop as $t => $c) $avisos[] = "$nombre: $c reactivos de tipo «$t» todavía no se pueden importar.";
-    $dur = (int)($pr['duracion_segundos'] ?? 0);
+    foreach ($nosop as $t => $c) $avisos[] = "$nombre: $c reactivos de tipo «{$t}» todavía no se pueden importar.";
     $out[$slug] = [
         'archivo' => $archivo, 'reactivos' => $rs, 'nombre' => $nombre, 'categoria' => $categoria,
-        'instrucciones' => implode("\n\n", $instr) . ($ejemplos ? "\n\n" . implode("\n", $ejemplos) : ''),
+        'instrucciones' => trim(implode("\n\n", $instr) . ($ejemplos ? "\n\n" . implode("\n", $ejemplos) : '')) ?: null,
         'avisos' => $avisos, 'duracion' => $dur ?: null,
     ];
     return $out;
@@ -290,7 +302,7 @@ function importar_directorio(PDO $db, string $dir): array {
         $ya = $db->prepare('SELECT id FROM pruebas WHERE clave = ?'); $ya->execute([$clave]);
         if ($ya->fetch()) { $log[] = ['aviso', "{$c['nombre']}: ya estaba importada, se omitió."]; continue; }
         foreach ($c['avisos'] as $av) $log[] = ['aviso', $av];
-        if (!$c['reactivos']) { $log[] = ['error', "{$c['nombre']}: no se encontraron reactivos en {$c['archivo']}."]; continue; }
+        if (!$c['reactivos']) { if (!$c['avisos']) $log[] = ['error', "{$c['nombre']}: no se encontraron reactivos en {$c['archivo']}."]; continue; }
         try {
             $db->beginTransaction();
             $db->prepare('INSERT INTO pruebas (clave,nombre,categoria,instrucciones,por_pagina,duracion_segundos,permite_incompleto) VALUES (?,?,?,?,10,?,?)')
