@@ -19,7 +19,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         flash('ok', $n ? "$n archivo(s) subido(s). Pulsa Importar pruebas." : 'No se subió ningún archivo .sql válido (máximo 5 MB cada uno).');
     } elseif ($accion === 'importar') {
-        flash('log', importar_directorio($db, $dirSql));
+        $log = importar_directorio($db, $dirSql);
+        // Los .sql contienen reactivos de las pruebas: se borran del servidor una vez importados (si no hubo errores)
+        if (!array_filter($log, fn($l) => $l[0] === 'error')) {
+            foreach (glob($dirSql . '/*.sql') ?: [] as $f) @unlink($f);
+            $log[] = ['aviso', 'Los archivos .sql se borraron del servidor después de importarlos.'];
+        }
+        flash('log', $log);
     } elseif ($accion === 'bateria') {
         $nombre = trim($_POST['nombre'] ?? '');
         $ids = array_values(array_unique(array_map('intval', $_POST['pruebas'] ?? [])));
@@ -45,7 +51,7 @@ $baterias = $db->query('SELECT b.id, b.nombre, GROUP_CONCAT(p.nombre ORDER BY bp
                         GROUP BY b.id ORDER BY b.nombre')->fetchAll();
 $pendientes = array_map('basename', glob($dirSql . '/*.sql') ?: []);
 
-page_head('Pruebas y baterías', ['index.php' => 'Evaluados', 'pruebas.php' => 'Pruebas y baterías']);
+page_head('Pruebas y baterías', nav_admin());
 ?>
 <h1>Pruebas y baterías</h1>
 <?php if ($error): ?><div class="msg error"><?= e($error) ?></div><?php endif; ?>
@@ -65,15 +71,15 @@ page_head('Pruebas y baterías', ['index.php' => 'Evaluados', 'pruebas.php' => '
 </div>
 
 <h2>Pruebas disponibles</h2>
-<div class="tabla"><table>
+<div class="tabla"><table class="apilar">
   <thead><tr><th>Prueba</th><th>Categoría</th><th>Reactivos</th></tr></thead>
-  <tbody><?php foreach ($pruebas as $p): ?><tr><td><?= e($p['nombre']) ?></td><td><?= e($p['categoria'] ?: '—') ?></td><td><?= (int)$p['n'] ?></td></tr><?php endforeach; ?></tbody>
+  <tbody><?php foreach ($pruebas as $p): ?><tr><td data-label="Prueba"><?= e($p['nombre']) ?></td><td data-label="Categoría"><?= e($p['categoria'] ?: '—') ?></td><td data-label="Reactivos"><?= (int)$p['n'] ?></td></tr><?php endforeach; ?></tbody>
 </table></div>
 
 <h2>Baterías</h2>
-<div class="tabla"><table>
+<div class="tabla"><table class="apilar">
   <thead><tr><th>Batería</th><th>Pruebas (en orden de aplicación)</th></tr></thead>
-  <tbody><?php foreach ($baterias as $b): ?><tr><td><?= e($b['nombre']) ?></td><td><?= e($b['pruebas'] ?: '—') ?></td></tr><?php endforeach; ?></tbody>
+  <tbody><?php foreach ($baterias as $b): ?><tr><td data-label="Batería"><?= e($b['nombre']) ?></td><td data-label="Pruebas"><?= e($b['pruebas'] ?: '—') ?></td></tr><?php endforeach; ?></tbody>
 </table></div>
 
 <form method="post" class="panel" style="margin-top:20px">

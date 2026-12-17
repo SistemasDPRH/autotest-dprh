@@ -314,9 +314,9 @@ page_head($prueba['nombre'], ['index.php' => 'Mis pruebas']);
     <?php elseif ($r['tipo'] === 'mas_menos'): ?>
       <div class="mm"><span></span><span class="h">Más</span><span class="h">Menos</span>
       <?php foreach ($ops as $o): ?>
-        <span><?= e($o['texto']) ?></span>
-        <input type="radio" name="r[<?= $id ?>][mas]" value="<?= e($o['clave']) ?>" aria-label="Más: <?= e($o['texto']) ?>" <?= ($dec['mas'] ?? '') === $o['clave'] ? 'checked' : '' ?>>
-        <input type="radio" name="r[<?= $id ?>][menos]" value="<?= e($o['clave']) ?>" aria-label="Menos: <?= e($o['texto']) ?>" <?= ($dec['menos'] ?? '') === $o['clave'] ? 'checked' : '' ?>>
+        <span class="t"><?= e($o['texto']) ?></span>
+        <label class="mm-c"><input type="radio" name="r[<?= $id ?>][mas]" value="<?= e($o['clave']) ?>" aria-label="Más: <?= e($o['texto']) ?>" <?= ($dec['mas'] ?? '') === $o['clave'] ? 'checked' : '' ?>></label>
+        <label class="mm-c"><input type="radio" name="r[<?= $id ?>][menos]" value="<?= e($o['clave']) ?>" aria-label="Menos: <?= e($o['texto']) ?>" <?= ($dec['menos'] ?? '') === $o['clave'] ? 'checked' : '' ?>></label>
       <?php endforeach; ?></div>
     <?php endif; ?>
   </fieldset>
@@ -326,13 +326,13 @@ page_head($prueba['nombre'], ['index.php' => 'Mis pruebas']);
     <div><?php if ($pg > 1): ?><button class="btn sec" name="accion" value="anterior">Página anterior</button><?php endif; ?></div>
     <div>
       <?php if ($pg < $paginas): ?><button class="btn" name="accion" value="siguiente">Guardar y continuar</button>
-      <?php else: ?><button class="btn" name="accion" value="finalizar" onclick="return confirm('Al terminar ya no podrás cambiar tus respuestas<?= $prueba['permite_incompleto'] ? ', aunque te queden reactivos sin contestar' : '' ?>. ¿Terminar la prueba?')">Terminar prueba</button><?php endif; ?>
+      <?php else: ?><button class="btn" name="accion" value="finalizar" data-confirm="Al terminar ya no podrás cambiar tus respuestas<?= $prueba['permite_incompleto'] ? ', aunque te queden reactivos sin contestar' : '' ?>. ¿Terminar la prueba?">Terminar prueba</button><?php endif; ?>
     </div>
   </div>
   <p><button class="btn sec" name="accion" value="guardar">Guardar y seguir en esta página</button></p>
 </form>
 <?php if ($ini): ?>
-<script>
+<script nonce="<?= nonce() ?>">
 (function () {
   var s = <?= max(0, (int)$resta) ?>, el = document.getElementById('reloj'), f = document.querySelector('form');
   function pinta() { var m = Math.floor(s / 60), x = s % 60; el.textContent = 'Tiempo restante: ' + m + ':' + (x < 10 ? '0' : '') + x; el.className = 'reloj' + (s <= 60 ? ' urge' : ''); }
@@ -349,7 +349,7 @@ page_head($prueba['nombre'], ['index.php' => 'Mis pruebas']);
 </script>
 <?php endif; ?>
 <div class="autoguardado" id="estado" role="status" aria-live="polite">Tus respuestas se guardan solas.</div>
-<script>
+<script nonce="<?= nonce() ?>">
 (function () {
   var f = document.querySelector('form[data-auto]'), est = document.getElementById('estado'),
       cont = document.getElementById('cont'), bar = document.getElementById('prog'),

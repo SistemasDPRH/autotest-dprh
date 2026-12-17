@@ -1,10 +1,26 @@
 AutoTest DPRH (PHP 8 + MySQL/MariaDB)
 
-INSTALACIÓN (XAMPP, cPanel o cualquier hosting con PHP 8.0+)
+INSTALACIÓN (XAMPP en tu equipo, cPanel o cualquier hosting con PHP 8.1+)
 1. Copia la carpeta al servidor (por ejemplo htdocs/autotest-dprh).
 2. Edita config.php: usuario y clave de MySQL, vigencia por defecto.
-3. Abre en el navegador /autotest-dprh/install.php y define la contraseña del administrador DPRH (mínimo 10 caracteres).
+3. Abre en el navegador /autotest-dprh/install.php (revisa que los requisitos salgan con ✓) y define la contraseña del administrador DPRH (mínimo 10 caracteres).
 4. BORRA install.php y entra con el usuario DPRH.
+
+REQUISITOS
+- PHP 8.1 o superior con pdo_mysql, iconv y ctype. MySQL 5.7+ o MariaDB 10.3+.
+- La carpeta datos/sql debe poder escribirse por el servidor web; el resto puede ser solo lectura.
+
+ANTES DE SUBIR (resumen; la lista completa está en el documento de revisión de seguridad)
+- Crea un usuario de MySQL propio para el sistema (no uses root) y ponlo en config.php.
+- Opcional y recomendado: mueve config.php una carpeta arriba con el nombre autotest-config.php (fuera de la carpeta web).
+- Con certificado HTTPS activo: 'forzar_https' => true en la configuración y descomenta la redirección en .htaccess.
+- Borra install.php después de instalar. El panel te avisa si sigue ahí.
+- Si usas Nginx, .htaccess no funciona: aplica las reglas equivalentes del documento de seguridad.
+
+DISEÑO ADAPTABLE (TELÉFONOS Y TABLETS)
+- Todas las pantallas se adaptan a teléfono (probado desde 360 px de ancho, también con el teléfono girado) y a tablet.
+- Los candidatos pueden contestar desde el celular: opciones, botones 1-5, Más/Menos, listas y casillas miden al menos 44 px para tocarlos con el dedo.
+- En el panel de DPRH las tablas se muestran como tarjetas en pantallas pequeñas.
 
 USO
 - Panel DPRH: crea usuarios temporales (usuario y clave autogenerados, con vigencia en horas) y ve las respuestas.

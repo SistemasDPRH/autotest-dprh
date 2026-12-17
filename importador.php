@@ -138,7 +138,8 @@ function asegurar_esquema(PDO $db): void {
         $q = $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pruebas' AND COLUMN_NAME = '$col'");
         if (!(int)$q->fetchColumn()) $db->exec("ALTER TABLE pruebas ADD COLUMN $def");
     }
-    $db->exec('CREATE TABLE IF NOT EXISTS pruebas_iniciadas (
+    $hay = $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pruebas_iniciadas'")->fetchColumn();
+    if (!(int)$hay) $db->exec('CREATE TABLE pruebas_iniciadas (
         asignacion_id INT NOT NULL, prueba_id INT NOT NULL, iniciada_ts INT NOT NULL,
         PRIMARY KEY (asignacion_id, prueba_id),
         FOREIGN KEY (asignacion_id) REFERENCES asignaciones(id) ON DELETE CASCADE,

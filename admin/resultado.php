@@ -13,7 +13,7 @@ $pruebas = $db->prepare('SELECT p.*, (SELECT finalizada_en FROM pruebas_terminad
                          FROM bateria_pruebas bp JOIN pruebas p ON p.id=bp.prueba_id WHERE bp.bateria_id=? ORDER BY bp.orden');
 $pruebas->execute([$a['id'], $a['bateria_id']]);
 
-page_head('Respuestas de ' . $a['usuario'], ['index.php' => 'Evaluados', 'pruebas.php' => 'Pruebas y baterías']);
+page_head('Respuestas de ' . $a['usuario'], nav_admin());
 ?>
 <p><a href="index.php">← Volver a evaluados</a></p>
 <h1>Respuestas de <?= e($a['nombre'] ?: $a['usuario']) ?></h1>
@@ -26,11 +26,11 @@ page_head('Respuestas de ' . $a['usuario'], ['index.php' => 'Evaluados', 'prueba
 ?>
   <h2><?= e($p['nombre']) ?>
     <span class="etq <?= $p['fin'] ? 'ok' : '' ?>"><?= $p['fin'] ? 'Terminada ' . e(date('d/m/Y H:i', strtotime($p['fin']))) : 'Sin terminar' ?></span></h2>
-  <div class="tabla"><table>
+  <div class="tabla"><table class="apilar">
     <thead><tr><th style="width:60px">No.</th><th>Reactivo</th><th>Respuesta</th></tr></thead><tbody>
     <?php foreach ($rs->fetchAll() as $r):
         $o = $db->prepare('SELECT clave, texto, factor FROM opciones WHERE reactivo_id=? ORDER BY orden'); $o->execute([$r['id']]); ?>
-      <tr><td><?= (int)$r['numero'] ?></td><td><?= e($r['enunciado']) ?></td><td><?= e(respuesta_texto($r, $r['valor'], $o->fetchAll())) ?></td></tr>
+      <tr><td data-label="No."><?= (int)$r['numero'] ?></td><td data-label="Reactivo"><?= e($r['enunciado']) ?></td><td data-label="Respuesta"><?= e(respuesta_texto($r, $r['valor'], $o->fetchAll())) ?></td></tr>
     <?php endforeach; ?>
   </tbody></table></div>
 <?php endforeach; ?>

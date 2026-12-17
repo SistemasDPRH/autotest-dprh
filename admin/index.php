@@ -38,6 +38,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($intento === 4) flash('error', 'No se pudo crear el usuario. Inténtalo de nuevo.');
             }
         }
+    } elseif ($accion === 'eliminar') {
+        // Borra al evaluado y, en cascada, su asignación y todas sus respuestas
+        $db->prepare("DELETE FROM usuarios WHERE id = ? AND rol = 'evaluado'")->execute([(int)($_POST['uid'] ?? 0)]);
+        flash('ok', 'Evaluado y sus respuestas eliminados.');
     } elseif ($accion === 'revocar') {
         $db->prepare("UPDATE usuarios SET activo = 0 WHERE id = ? AND rol = 'evaluado'")->execute([(int)($_POST['uid'] ?? 0)]);
         flash('ok', 'Acceso revocado.');
@@ -57,9 +61,10 @@ $filas = $db->query("
   JOIN baterias b ON b.id = a.bateria_id
   ORDER BY a.id DESC")->fetchAll();
 
-page_head('Panel de DPRH', ['index.php' => 'Evaluados', 'pruebas.php' => 'Pruebas y baterías']);
+page_head('Panel de DPRH', nav_admin());
 ?>
 <h1>Evaluados</h1>
+<?php if (is_file(__DIR__ . '/../install.php')): ?><div class="msg error" role="alert"><strong>Seguridad:</strong> borra <code>install.php</code> del servidor. Ya no se necesita y no debe quedar publicado.</div><?php endif; ?>
 
 <?php if ($error): ?><div class="msg error"><?= e($error) ?></div><?php endif; ?>
 <?php if ($ok): ?><div class="msg ok"><?= e($ok) ?></div><?php endif; ?>
@@ -87,10 +92,10 @@ page_head('Panel de DPRH', ['index.php' => 'Evaluados', 'pruebas.php' => 'Prueba
 </form>
 
 <div class="tabla">
-<table>
+<table class="apilar">
   <thead><tr><th>Usuario</th><th>Candidato</th><th>Batería</th><th>Estado</th><th>Vence</th><th></th></tr></thead>
   <tbody>
-  <?php if (!$filas): ?><tr><td colspan="6">Aún no hay evaluados. Crea el primer acceso con el formulario de arriba.</td></tr><?php endif; ?>
+  <?php if (!$filas): ?><tr><td colspan="6" style="display:block">Aún no hay evaluados. Crea el primer acceso con el formulario de arriba.</td></tr><?php endif; ?>
   <?php foreach ($filas as $f):
       $venc = $f['expira_en'] && strtotime($f['expira_en']) < time();
       $completa = $f['total'] > 0 && $f['hechas'] >= $f['total'];
@@ -101,20 +106,24 @@ page_head('Panel de DPRH', ['index.php' => 'Evaluados', 'pruebas.php' => 'Prueba
       else { $est = 'Pendiente'; $cl = ''; }
   ?>
     <tr>
-      <td><strong><?= e($f['usuario']) ?></strong></td>
-      <td><?= e($f['nombre'] ?: '—') ?></td>
-      <td><?= e($f['bateria']) ?></td>
-      <td><span class="etq <?= $cl ?>"><?= e($est) ?></span></td>
-      <td><?= e(date('d/m/Y H:i', strtotime($f['expira_en']))) ?></td>
-      <td>
+      <td data-label="Usuario"><strong><?= e($f['usuario']) ?></strong></td>
+      <td data-label="Candidato"><?= e($f['nombre'] ?: '—') ?></td>
+      <td data-label="Batería"><?= e($f['bateria']) ?></td>
+      <td data-label="Estado"><span class="etq <?= $cl ?>"><?= e($est) ?></span></td>
+      <td data-label="Vence"><?= e(date('d/m/Y H:i', strtotime($f['expira_en']))) ?></td>
+      <td class="acciones">
         <a class="btn sec" href="resultado.php?a=<?= (int)$f['id'] ?>">Ver respuestas</a>
         <a class="btn sec" href="reporte.php?a=<?= (int)$f['id'] ?>">PDF</a>
         <?php if ($f['activo'] && !$completa): ?>
-        <form method="post" style="display:inline" onsubmit="return confirm('¿Revocar este acceso?')">
+        <form method="post" style="display:inline" data-confirm="¿Revocar este acceso?">
           <?= csrf_field() ?><input type="hidden" name="accion" value="revocar"><input type="hidden" name="uid" value="<?= (int)$f['uid'] ?>">
           <button class="btn peligro">Revocar</button>
         </form>
         <?php endif; ?>
+        <form method="post" style="display:inline" data-confirm="¿Eliminar a este evaluado y TODAS sus respuestas? No se puede deshacer.">
+          <?= csrf_field() ?><input type="hidden" name="accion" value="eliminar"><input type="hidden" name="uid" value="<?= (int)$f['uid'] ?>">
+          <button class="btn sec">Eliminar</button>
+        </form>
       </td>
     </tr>
   <?php endforeach; ?>

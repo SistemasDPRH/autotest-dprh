@@ -1,5 +1,17 @@
-# Impide abrir archivos internos desde el navegador (Apache)
-<FilesMatch "^(config|inc|seed|importador)\.php$|\.sql$">
+# AutoTest DPRH · reglas de Apache
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Descomenta estas 3 líneas cuando el sitio ya tenga certificado HTTPS (y pon 'forzar_https' => true en config.php)
+    # RewriteCond %{HTTPS} !=on
+    # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+    # Carpetas internas: nunca deben abrirse desde el navegador
+    RewriteRule ^(lib|sql|datos)(/|$) - [F,L]
+</IfModule>
+
+# Archivos internos
+<FilesMatch "^(config|inc|seed|importador)\.php$|\.(sql|json|txt)$">
     Require all denied
 </FilesMatch>
-Options -Indexes

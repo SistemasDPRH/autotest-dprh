@@ -92,3 +92,11 @@ CREATE TABLE IF NOT EXISTS pruebas_iniciadas (
   FOREIGN KEY (asignacion_id) REFERENCES asignaciones(id) ON DELETE CASCADE,
   FOREIGN KEY (prueba_id) REFERENCES pruebas(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS intentos_login (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  ip VARCHAR(45) NOT NULL,
+  usuario VARCHAR(40) NOT NULL,
+  ts INT NOT NULL,
+  INDEX idx_ip_ts (ip, ts)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
